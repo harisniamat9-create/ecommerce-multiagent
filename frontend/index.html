@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI E-Commerce Agent</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;background:#f3f4f6;display:flex;justify-content:center}
+  .app{width:100%;max-width:720px;height:100vh;display:flex;flex-direction:column;background:#fff}
+  header{padding:12px 16px;border-bottom:1px solid #e5e7eb}
+  h1{font-size:18px;margin:0 0 2px}
+  .sub{font-size:12px;color:#6b7280;margin-bottom:8px}
+  .badge{display:inline-block;font-size:13px;padding:3px 10px;border-radius:12px;margin-right:6px;background:#fee2e2;color:#991b1b}
+  .badge.ok{background:#dcfce7;color:#166534}
+  #chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:80%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;line-height:1.4}
+  .user{align-self:flex-end;background:#2563eb;color:#fff}
+  .bot{align-self:flex-start;background:#e5e7eb}
+  .err{align-self:center;background:#fee2e2;color:#991b1b}
+  .chips{padding:0 16px 8px;display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{background:#eef2ff;color:#3730a3;border:0;border-radius:14px;padding:6px 12px;font-size:13px;cursor:pointer}
+  form{display:flex;gap:8px;padding:12px;border-top:1px solid #e5e7eb}
+  input{flex:1;padding:12px;border:1px solid #d1d5db;border-radius:10px;font-size:15px}
+  #send{padding:0 20px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer}
+  button:disabled,input:disabled{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>AI E-Commerce Agent</h1>
+    <div class="sub">LangGraph + Gemini</div>
+    <span class="badge ok">Frontend ready ✅</span>
+    <span id="be" class="badge">Backend check ho raha hai...</span>
+  </header>
+  <div id="chat"></div>
+  <div class="chips" id="chips">
+    <button>Show me running shoes</button>
+    <button>Where is my order?</button>
+    <button>What is your return policy?</button>
+    <button>I want to buy airpods</button>
+  </div>
+  <form id="form">
+    <input id="input" placeholder="Message likhein..." autocomplete="off" disabled>
+    <button id="send" disabled>Send</button>
+  </form>
+</div>
+<script>
+const API = "http://localhost:8000";
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const send = document.getElementById("send");
+const be = document.getElementById("be");
+const sid = "web_" + Math.random().toString(36).slice(2, 10);
+
+function add(text, cls){
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+function setBusy(b){ input.disabled = b; send.disabled = b; if(!b) input.focus(); }
+
+async function checkBackend(){
+  try{
+    const r = await fetch(API + "/health");
+    if(!r.ok) throw new Error();
+    be.textContent = "Backend ready ✅"; be.className = "badge ok";
+    setBusy(false);
+    if(!chat.children.length) add("Hello! Main aapka e-commerce assistant hoon. Products, orders ya support ke baare mein poochein.", "bot");
+  }catch(e){
+    be.textContent = "Backend not ready ❌ (retrying...)"; be.className = "badge";
+    setBusy(true);
+    setTimeout(checkBackend, 3000);
+  }
+}
+
+async function sendMessage(text){
+  if(!text) return;
+  add(text, "user");
+  setBusy(true);
+  try{
+    const r = await fetch(API + "/api/chat", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({session_id: sid, message: text})
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || "Error");
+    add(data.reply, "bot");
+  }catch(err){ add("Error: " + err.message, "err"); }
+  setBusy(false);
+}
+
+document.getElementById("form").addEventListener("submit", e=>{
+  e.preventDefault();
+  const t = input.value.trim(); input.value = "";
+  sendMessage(t);
+});
+document.querySelectorAll("#chips button").forEach(b=>
+  b.addEventListener("click", ()=>{ if(!input.disabled) sendMessage(b.textContent); }));
+
+checkBackend();
+</script>
+</body>
+</html>
